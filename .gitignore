@@ -1,0 +1,41 @@
+# AI Shorts Creator
+
+*.pyc
+__pycache__/
+*.pyo
+*.egg-info/
+*.egg
+
+# Virtual environments
+venv/
+env/
+.env/
+.venv/
+
+# Node
+node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
+
+# Storage & generated files
+storage/projects/*/
+storage/comfyui/
+storage/*.sqlite3
+storage/*.json
+!storage/.gitkeep
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
