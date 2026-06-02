@@ -1,6 +1,7 @@
 from pydantic_settings import BaseSettings
 from pathlib import Path
 import os
+import json
 
 class Settings(BaseSettings):
     APP_NAME: str = "AI Shorts Creator"
@@ -26,6 +27,9 @@ class Settings(BaseSettings):
     # ComfyUI - Dynamic from env (set by Pinokio start.js)
     COMFYUI_HOST: str = os.getenv("COMFYUI_HOST", "http://127.0.0.1:8188")
     COMFYUI_PORT: int = int(os.getenv("COMFYUI_PORT", "8188"))
+    
+    # External Models (linked from existing ComfyUI)
+    EXTERNAL_MODELS_DIR: str = ""
     
     # External Services
     OLLAMA_HOST: str = "http://localhost:11434"
@@ -61,3 +65,13 @@ class Settings(BaseSettings):
         env_file = ".env"
 
 settings = Settings()
+
+# Try to load external models config from model_config.json
+model_config_path = settings.COMFYUI_DIR / ".model_config.json"
+if model_config_path.exists():
+    try:
+        with open(model_config_path) as f:
+            model_config = json.load(f)
+            settings.EXTERNAL_MODELS_DIR = model_config.get("external_models_dir", "")
+    except:
+        pass

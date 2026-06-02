@@ -7,6 +7,7 @@ from app.services.youtube import youtube_service
 from app.services.visuals import visuals_service
 from app.services.audio import audio_service
 from app.config import settings
+import json
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -25,6 +26,7 @@ def get_settings(db: Session = Depends(get_db)):
     settings_dict.setdefault("ollama_host", settings.OLLAMA_HOST)
     settings_dict.setdefault("ollama_model", settings.OLLAMA_MODEL)
     settings_dict.setdefault("pixabay_api_key", settings.PIXABAY_API_KEY)
+    settings_dict.setdefault("external_models_dir", settings.EXTERNAL_MODELS_DIR)
     
     return settings_dict
 
@@ -96,13 +98,52 @@ def comfyui_models():
     checkpoints = []
     if checkpoints_dir.exists():
         checkpoints = [f.name for f in checkpoints_dir.glob("*.safetensors")]
+        # Also check subfolders
+        for subdir in checkpoints_dir.iterdir():
+            if subdir.is_dir():
+                checkpoints.extend([f"{subdir.name}/{f.name}" for f in subdir.glob("*.safetensors")])
     
     return {
         "status": "success",
         "checkpoints": checkpoints,
         "loras": loras,
-        "styles": styles
+        "styles": styles,
+        "external_models_dir": settings.EXTERNAL_MODELS_DIR,
+        "models_linked": bool(settings.EXTERNAL_MODELS_DIR)
     }
+
+@router.post("/comfyui/link-models", response_model=dict)
+def link_comfyui_models(data: dict):
+    """Create junctions from external ComfyUI models folder."""
+    external_dir = data.get("external_models_dir", "")
+    if not external_dir:
+        return {"status": "error", "message": "No external models directory provided"}
+    
+    external_path = Path(external_dir)
+    if not external_path.exists():
+        return {"status": "error", "message": f"Directory not found: {external_dir}"}
+    
+    # Run the setup script
+    import subprocess
+    import sys
+    
+    script_path = Path(__file__).parent.parent / "scripts" / "setup_model_links.py"
+    app_models = settings.COMFYUI_MODELS_DIR
+    
+    try:
+        result = subprocess.run(
+            [sys.executable, str(script_path), external_dir, str(app_models)],
+            capture_output=True, text=True, timeout=120
+        )
+        
+        if result.returncode == 0:
+            # Update config
+            settings.EXTERNAL_MODELS_DIR = external_dir
+            return {"status": "success", "message": "Models linked successfully", "output": result.stdout}
+        else:
+            return {"status": "error", "message": result.stderr}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
 
 @router.get("/voices", response_model=list)
 async def list_voices():

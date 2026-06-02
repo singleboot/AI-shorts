@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Youtube, Save, CheckCircle, XCircle, Cpu, Box, Layers, Sparkles } from 'lucide-react';
+import { Youtube, Save, CheckCircle, XCircle, Cpu, Box, Layers, Sparkles, FolderOpen, Link as LinkIcon, Unlink } from 'lucide-react';
 import api from '../api/client';
 
 function SettingsPage() {
   const [settings, setSettings] = useState({});
   const [youtubeStatus, setYoutubeStatus] = useState('unknown');
   const [comfyuiStatus, setComfyuiStatus] = useState({ status: 'unknown' });
-  const [models, setModels] = useState({ checkpoints: [], loras: [], styles: [] });
+  const [models, setModels] = useState({ checkpoints: [], loras: [], styles: [], models_linked: false, external_models_dir: '' });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [externalPath, setExternalPath] = useState('');
+  const [linking, setLinking] = useState(false);
 
   useEffect(() => {
     loadSettings();
@@ -20,6 +22,9 @@ function SettingsPage() {
     try {
       const res = await api.get('/settings/');
       setSettings(res.data);
+      if (res.data.external_models_dir) {
+        setExternalPath(res.data.external_models_dir);
+      }
     } catch (e) {
       console.error(e);
     }
@@ -45,11 +50,34 @@ function SettingsPage() {
         setModels({
           checkpoints: res.data.checkpoints || [],
           loras: res.data.loras || [],
-          styles: res.data.styles || []
+          styles: res.data.styles || [],
+          models_linked: res.data.models_linked || false,
+          external_models_dir: res.data.external_models_dir || ''
         });
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const linkModels = async () => {
+    if (!externalPath) {
+      alert('Please enter the path to your ComfyUI models folder');
+      return;
+    }
+    setLinking(true);
+    try {
+      const res = await api.post('/settings/comfyui/link-models', { external_models_dir: externalPath });
+      if (res.data.status === 'success') {
+        setMessage('Models linked successfully! Restart the app to apply changes.');
+        loadModels();
+      } else {
+        alert('Failed to link: ' + res.data.message);
+      }
+    } catch (e) {
+      alert('Error: ' + e.message);
+    } finally {
+      setLinking(false);
     }
   };
 
@@ -172,22 +200,65 @@ function SettingsPage() {
           </div>
         </div>
 
+        {/* Models Link Status */}
+        <div className={`p-4 rounded-xl mb-4 ${models.models_linked ? 'bg-green-500/10 border border-green-500/20' : 'bg-muted'}`}>
+          <div className="flex items-center gap-2 mb-2">
+            {models.models_linked ? <LinkIcon className="h-4 w-4 text-green-600" /> : <Unlink className="h-4 w-4 text-muted-foreground" />}
+            <span className="text-sm font-medium">
+              {models.models_linked ? 'Models Linked' : 'Using Default Model Path'}
+            </span>
+          </div>
+          {models.models_linked && (
+            <p className="text-xs text-muted-foreground">
+              Source: {models.external_models_dir}
+            </p>
+          )}
+        </div>
+
+        {/* Link Models Form */}
+        <div className="space-y-3 mb-6">
+          <label className="block text-sm font-medium">Link Existing ComfyUI Models</label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={externalPath}
+              onChange={(e) => setExternalPath(e.target.value)}
+              placeholder="e.g., F:\ComfyUI\models"
+              className="flex-1 px-4 py-2 border border-border rounded-lg bg-background"
+            />
+            <button
+              onClick={linkModels}
+              disabled={linking}
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50"
+            >
+              {linking ? 'Linking...' : 'Link Models'}
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Enter the path to your existing ComfyUI models folder to use them instead of downloading duplicates.
+            Example: F:\001 Comfyui Easy installer\ComfyUI-Easy-Install\ComfyUI-Easy-Install\ComfyUI\models
+          </p>
+        </div>
+
         <div className="space-y-6">
           {/* Checkpoints */}
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Box className="h-4 w-4 text-muted-foreground" />
-              <label className="text-sm font-medium">Installed Checkpoints</label>
+              <label className="text-sm font-medium">Installed Checkpoints ({models.checkpoints.length})</label>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
               {models.checkpoints.length === 0 && (
-                <span className="text-sm text-muted-foreground">No checkpoints found. Run Install to download models.</span>
+                <span className="text-sm text-muted-foreground">No checkpoints found.</span>
               )}
-              {models.checkpoints.map((ckpt) => (
+              {models.checkpoints.slice(0, 20).map((ckpt) => (
                 <span key={ckpt} className="px-3 py-1 bg-primary/10 text-primary rounded-full text-xs">
                   {ckpt}
                 </span>
               ))}
+              {models.checkpoints.length > 20 && (
+                <span className="px-3 py-1 bg-muted rounded-full text-xs">+{models.checkpoints.length - 20} more</span>
+              )}
             </div>
           </div>
 
@@ -195,17 +266,20 @@ function SettingsPage() {
           <div>
             <div className="flex items-center gap-2 mb-2">
               <Layers className="h-4 w-4 text-muted-foreground" />
-              <label className="text-sm font-medium">Installed LoRAs</label>
+              <label className="text-sm font-medium">Installed LoRAs ({models.loras.length})</label>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
               {models.loras.length === 0 && (
-                <span className="text-sm text-muted-foreground">No LoRAs found. Add .safetensors files to ComfyUI/models/loras/</span>
+                <span className="text-sm text-muted-foreground">No LoRAs found.</span>
               )}
-              {models.loras.map((lora) => (
+              {models.loras.slice(0, 20).map((lora) => (
                 <span key={lora} className="px-3 py-1 bg-secondary rounded-full text-xs">
                   {lora}
                 </span>
               ))}
+              {models.loras.length > 20 && (
+                <span className="px-3 py-1 bg-muted rounded-full text-xs">+{models.loras.length - 20} more</span>
+              )}
             </div>
           </div>
 
@@ -230,11 +304,6 @@ function SettingsPage() {
               ))}
             </div>
           </div>
-
-          <p className="text-xs text-muted-foreground">
-            ComfyUI is bundled with this app. Models are stored in <code>backend/comfyui/ComfyUI/models/</code>.
-            Restart the app via Pinokio to pick up newly added models.
-          </p>
         </div>
       </div>
 
