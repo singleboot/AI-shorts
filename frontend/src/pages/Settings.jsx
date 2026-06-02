@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Youtube, Link, Key, Server, Save, CheckCircle, XCircle } from 'lucide-react';
+import { Youtube, Save, CheckCircle, XCircle, Cpu, Box, Layers, Sparkles } from 'lucide-react';
 import api from '../api/client';
 
 function SettingsPage() {
   const [settings, setSettings] = useState({});
   const [youtubeStatus, setYoutubeStatus] = useState('unknown');
   const [comfyuiStatus, setComfyuiStatus] = useState({ status: 'unknown' });
+  const [models, setModels] = useState({ checkpoints: [], loras: [], styles: [] });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
     loadSettings();
     checkStatuses();
+    loadModels();
   }, []);
 
   const loadSettings = async () => {
@@ -31,6 +33,21 @@ function SettingsPage() {
       ]);
       setYoutubeStatus(ytRes.data.status);
       setComfyuiStatus(cfRes.data);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const loadModels = async () => {
+    try {
+      const res = await api.get('/settings/comfyui/models');
+      if (res.data.status === 'success') {
+        setModels({
+          checkpoints: res.data.checkpoints || [],
+          loras: res.data.loras || [],
+          styles: res.data.styles || []
+        });
+      }
     } catch (e) {
       console.error(e);
     }
@@ -135,7 +152,93 @@ function SettingsPage() {
         </div>
       </div>
 
-      {/* Services */}
+      {/* Built-in ComfyUI / AI Models */}
+      <div className="bg-card border border-border rounded-xl p-6 mb-6">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-3">
+            <Cpu className="h-6 w-6 text-primary" />
+            <h3 className="text-lg font-semibold">AI Models (Built-in ComfyUI)</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            {comfyuiStatus.status === 'connected' ? (
+              <span className="flex items-center gap-1 text-sm text-green-600">
+                <CheckCircle className="h-4 w-4" /> Running
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 text-sm text-orange-500">
+                <XCircle className="h-4 w-4" /> {comfyuiStatus.message || 'Not Running'}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-6">
+          {/* Checkpoints */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <Box className="h-4 w-4 text-muted-foreground" />
+              <label className="text-sm font-medium">Installed Checkpoints</label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {models.checkpoints.length === 0 && (
+                <span className="text-sm text-muted-foreground">No checkpoints found. Run Install to download models.</span>
+              )}
+              {models.checkpoints.map((ckpt) => (
+                <span key={ckpt} className="px-3 py-1 bg-primary/10 text-primary rounded-full text-xs">
+                  {ckpt}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* LoRAs */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <Layers className="h-4 w-4 text-muted-foreground" />
+              <label className="text-sm font-medium">Installed LoRAs</label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {models.loras.length === 0 && (
+                <span className="text-sm text-muted-foreground">No LoRAs found. Add .safetensors files to ComfyUI/models/loras/</span>
+              )}
+              {models.loras.map((lora) => (
+                <span key={lora} className="px-3 py-1 bg-secondary rounded-full text-xs">
+                  {lora}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Style Availability */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <Sparkles className="h-4 w-4 text-muted-foreground" />
+              <label className="text-sm font-medium">Style Presets</label>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+              {models.styles.map((style) => (
+                <div 
+                  key={style.id}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm ${
+                    style.available ? 'bg-green-500/10 text-green-700' : 'bg-muted text-muted-foreground'
+                  }`}
+                >
+                  <div className={`w-2 h-2 rounded-full ${style.available ? 'bg-green-500' : 'bg-gray-400'}`} />
+                  {style.name}
+                  {style.available && <span className="text-xs ml-auto">Ready</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            ComfyUI is bundled with this app. Models are stored in <code>backend/comfyui/ComfyUI/models/</code>.
+            Restart the app via Pinokio to pick up newly added models.
+          </p>
+        </div>
+      </div>
+
+      {/* External Services */}
       <div className="bg-card border border-border rounded-xl p-6 mb-6">
         <h3 className="text-lg font-semibold mb-4">External Services</h3>
         
@@ -149,27 +252,6 @@ function SettingsPage() {
               className="w-full px-4 py-2 border border-border rounded-lg bg-background"
             />
             <p className="text-xs text-muted-foreground mt-1">Local LLM server for script generation</p>
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium mb-2">ComfyUI Host</label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={settings.comfyui_host || 'http://127.0.0.1:8188'}
-                onChange={(e) => setSettings({ ...settings, comfyui_host: e.target.value })}
-                className="flex-1 px-4 py-2 border border-border rounded-lg bg-background"
-              />
-              <button
-                onClick={checkStatuses}
-                className="px-4 py-2 border border-border rounded-lg hover:bg-accent"
-              >
-                Test
-              </button>
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              Status: {comfyuiStatus.status === 'connected' ? 'Connected' : 'Disconnected'}
-            </p>
           </div>
           
           <div>

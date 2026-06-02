@@ -147,10 +147,15 @@ class SchedulerService:
         project_dir = settings.PROJECTS_DIR / str(project.id) / str(script.id)
         project_dir.mkdir(parents=True, exist_ok=True)
         
+        # Extract visual settings for AI generation
+        visual_settings = json.loads(project.visual_settings) if isinstance(project.visual_settings, str) else project.visual_settings
+        
         visual_assets = run_async(visuals_service.find_or_generate_visuals(
             script_data.get("scenes", []),
             visual_type=project.visual_type,
-            project_dir=project_dir
+            project_dir=project_dir,
+            style=visual_settings.get("ai_style", ""),
+            lora_strength=visual_settings.get("lora_strength", 0.8)
         ))
         
         # Save asset records

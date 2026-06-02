@@ -1,12 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
+from pathlib import Path
 from app.database import get_db
 from app import models
 from app.services.youtube import youtube_service
 from app.services.visuals import visuals_service
 from app.services.audio import audio_service
 from app.config import settings
-import json
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -17,14 +17,13 @@ def get_settings(db: Session = Depends(get_db)):
     rows = db.query(models.Setting).all()
     for row in rows:
         try:
+            import json
             settings_dict[row.key] = json.loads(row.value) if row.value else None
         except:
             settings_dict[row.key] = row.value
     
-    # Include defaults
     settings_dict.setdefault("ollama_host", settings.OLLAMA_HOST)
     settings_dict.setdefault("ollama_model", settings.OLLAMA_MODEL)
-    settings_dict.setdefault("comfyui_host", settings.COMFYUI_HOST)
     settings_dict.setdefault("pixabay_api_key", settings.PIXABAY_API_KEY)
     
     return settings_dict
@@ -32,6 +31,7 @@ def get_settings(db: Session = Depends(get_db)):
 @router.put("/", response_model=dict)
 def update_settings(data: dict, db: Session = Depends(get_db)):
     """Update application settings."""
+    import json
     for key, value in data.items():
         setting = db.query(models.Setting).filter(models.Setting.key == key).first()
         if setting:
@@ -66,11 +66,48 @@ def youtube_channel():
     """Get connected YouTube channel info."""
     return youtube_service.get_channel_info()
 
+@router.get("/comfyui/status", response_model=dict)
+async def comfyui_status():
+    """Check local ComfyUI connection status."""
+    import asyncio
+    try:
+        connected = await visuals_service.comfyui.is_connected()
+        if connected:
+            return {
+                "status": "connected",
+                "host": settings.COMFYUI_HOST,
+                "message": "Built-in ComfyUI is running"
+            }
+    except:
+        pass
+    return {
+        "status": "disconnected",
+        "host": settings.COMFYUI_HOST,
+        "message": "Built-in ComfyUI not running. Click Start in Pinokio to launch it."
+    }
+
+@router.get("/comfyui/models", response_model=dict)
+def comfyui_models():
+    """List available ComfyUI models."""
+    checkpoints_dir = settings.COMFYUI_MODELS_DIR / "checkpoints"
+    loras = visuals_service.get_available_loras()
+    styles = visuals_service.get_available_styles()
+    
+    checkpoints = []
+    if checkpoints_dir.exists():
+        checkpoints = [f.name for f in checkpoints_dir.glob("*.safetensors")]
+    
+    return {
+        "status": "success",
+        "checkpoints": checkpoints,
+        "loras": loras,
+        "styles": styles
+    }
+
 @router.get("/voices", response_model=list)
 async def list_voices():
     """List available TTS voices."""
     voices = await audio_service.list_voices()
-    # Filter to common languages, return simplified list
     result = []
     for v in voices:
         result.append({
@@ -81,16 +118,3 @@ async def list_voices():
             "suggested": v.get("Locale", "").startswith("en-")
         })
     return result
-
-@router.get("/comfyui/status", response_model=dict)
-async def comfyui_status():
-    """Check ComfyUI connection status."""
-    import httpx
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(f"{settings.COMFYUI_HOST}/system_stats")
-            if resp.status_code == 200:
-                return {"status": "connected", "info": resp.json()}
-    except:
-        pass
-    return {"status": "disconnected", "host": settings.COMFYUI_HOST}

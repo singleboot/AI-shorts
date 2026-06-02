@@ -24,8 +24,21 @@ const CATEGORIES = {
 
 const VISUAL_STYLES = {
   stock_footage: ['Cinematic', 'Documentary', 'Vibrant', 'Minimal'],
-  ai_generated: ['Anime', 'Cinematic', '3D Render', 'Digital Art', 'Realistic']
+  ai_generated: []  // Now using style presets with LoRAs
 };
+
+const AI_STYLES = [
+  { id: 'none', name: 'Default (No LoRA)', lora: null },
+  { id: 'studio_ghibli', name: 'Studio Ghibli', lora: 'Studio_Ghibli.safetensors' },
+  { id: 'cinematic', name: 'Cinematic', lora: 'Cinematic.safetensors' },
+  { id: 'anime', name: 'Anime', lora: 'Anime.safetensors' },
+  { id: 'realistic', name: 'Realistic', lora: 'Realistic.safetensors' },
+  { id: 'cyberpunk', name: 'Cyberpunk', lora: 'Cyberpunk.safetensors' },
+  { id: 'comic', name: 'Comic', lora: 'Comic.safetensors' },
+  { id: 'horror', name: 'Horror', lora: 'Horror.safetensors' },
+  { id: 'documentary', name: 'Documentary', lora: 'Documentary.safetensors' },
+  { id: 'custom', name: 'Custom LoRA', lora: 'custom' },
+];
 
 const CAPTION_STYLES = [
   { id: 'standard', name: 'Standard', font: 'Arial-Bold', size: 48, color: '#FFFFFF', stroke: '#000000' },
@@ -48,6 +61,9 @@ function ProjectWizard() {
     subcategory: '',
     visual_type: 'stock_footage',
     visual_style: 'cinematic',
+    ai_style: 'none',
+    lora_strength: 0.8,
+    custom_lora: '',
     voice_id: 'en-US-AriaNeural',
     language: 'en',
     music_genre: 'Ambient',
@@ -76,9 +92,13 @@ function ProjectWizard() {
         subcategory: form.subcategory,
         visual_type: form.visual_type,
         visual_settings: {
-          style: form.visual_style,
+          style: form.visual_type === 'ai_generated' ? form.ai_style : form.visual_style,
+          visual_type: form.visual_type,
           transitions: 'fade',
-          total_duration: 45
+          total_duration: 45,
+          ai_style: form.ai_style,
+          lora_strength: form.lora_strength,
+          custom_lora: form.custom_lora
         },
         audio_settings: {
           voice_id: form.voice_id,
@@ -234,27 +254,105 @@ function ProjectWizard() {
                 }`}
               >
                 <h4 className="font-semibold">AI Generated</h4>
-                <p className="text-sm text-muted-foreground">ComfyUI image generation</p>
+                <p className="text-sm text-muted-foreground">Z-Image Turbo + LoRAs</p>
               </button>
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Visual Style Preset</label>
-              <div className="flex flex-wrap gap-2">
-                {VISUAL_STYLES[form.visual_type]?.map((style) => (
-                  <button
-                    key={style}
-                    onClick={() => updateForm('visual_style', style.toLowerCase())}
-                    className={`px-4 py-2 border rounded-lg text-sm transition-all ${
-                      form.visual_style === style.toLowerCase()
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-border hover:border-primary/50'
-                    }`}
-                  >
-                    {style}
-                  </button>
-                ))}
+            
+            {form.visual_type === 'stock_footage' && (
+              <div>
+                <label className="block text-sm font-medium mb-2">Visual Style Preset</label>
+                <div className="flex flex-wrap gap-2">
+                  {VISUAL_STYLES[form.visual_type]?.map((style) => (
+                    <button
+                      key={style}
+                      onClick={() => updateForm('visual_style', style.toLowerCase())}
+                      className={`px-4 py-2 border rounded-lg text-sm transition-all ${
+                        form.visual_style === style.toLowerCase()
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border hover:border-primary/50'
+                      }`}
+                    >
+                      {style}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+            
+            {form.visual_type === 'ai_generated' && (
+              <>
+                <div>
+                  <label className="block text-sm font-medium mb-2">AI Style / LoRA</label>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    {AI_STYLES.map((style) => (
+                      <button
+                        key={style.id}
+                        onClick={() => updateForm('ai_style', style.id)}
+                        className={`px-4 py-3 border rounded-lg text-sm transition-all ${
+                          form.ai_style === style.id
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border hover:border-primary/50'
+                        }`}
+                      >
+                        {style.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                
+                {form.ai_style === 'custom' && (
+                  <div>
+                    <label className="block text-sm font-medium mb-2">Custom LoRA Filename</label>
+                    <input
+                      type="text"
+                      value={form.custom_lora}
+                      onChange={(e) => updateForm('custom_lora', e.target.value)}
+                      placeholder="my_lora.safetensors"
+                      className="w-full px-4 py-2 border border-border rounded-lg bg-background"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Place your .safetensors LoRA file in the ComfyUI models/loras folder
+                    </p>
+                  </div>
+                )}
+                
+                {form.ai_style !== 'none' && form.ai_style !== 'custom' && (
+                  <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl">
+                    <p className="text-sm">
+                      {AI_STYLES.find(s => s.id === form.ai_style)?.lora} will be applied
+                    </p>
+                  </div>
+                )}
+                
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    LoRA Strength: {form.lora_strength}
+                  </label>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1.5"
+                    step="0.1"
+                    value={form.lora_strength}
+                    onChange={(e) => updateForm('lora_strength', parseFloat(e.target.value))}
+                    className="w-full"
+                  />
+                  <div className="flex justify-between text-xs text-muted-foreground mt-1">
+                    <span>Subtle (0.0)</span>
+                    <span>Default (0.8)</span>
+                    <span>Strong (1.5)</span>
+                  </div>
+                </div>
+                
+                <div className="p-4 bg-muted rounded-xl">
+                  <h4 className="font-medium text-sm mb-2">Model Info</h4>
+                  <p className="text-xs text-muted-foreground">
+                    Using Z-Image Turbo (AuraFlow) with 8-step sampling at 1080x1920 resolution.
+                    Generation time: ~10-30 seconds per image on modern GPUs.
+                  </p>
+                </div>
+              </>
+            )}
           </div>
         );
 
